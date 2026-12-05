@@ -3,6 +3,7 @@ import numpy as np
 import pandas as pd
 from rapidfuzz import process, fuzz
 
+
 # 4 Household Living Standards Indicators (Used as Economic/Deprivation Control, mirroring NITI Aayog MPI)
 LIVING_STANDARDS_MAP = {
     7: "electricity",             # Population living in households with electricity (%)

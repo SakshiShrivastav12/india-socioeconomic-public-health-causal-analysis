@@ -1,138 +1,266 @@
-# Socioeconomic & Public Health Causal Analysis Across Indian Districts (NFHS-5)
+# District Development and Child Health in India
+### An exploratory statistical analysis of NFHS-4 and NFHS-5 district indicators
 
-![Python](https://shields.io)
-![Econometrics](https://shields.io)
-![Spatial](https://shields.io)
-![License: MIT](https://shields.io)
+How do education, household living standards, and access to maternal healthcare
+relate to child health across Indian districts?
 
-An end-to-end geospatial data science, dimensionality reduction, and econometric causal inference pipeline analyzing human development and child health outcomes across **341 Indian districts (20 States/UTs)** using **National Family Health Survey (NFHS-4 & NFHS-5)** data.
+I used National Family Health Survey data to explore these relationships,
+summarise development indicators, and identify districts whose health outcomes
+differ from what a simple deprivation model would predict.
 
----
+The project combines data cleaning, PCA, clustering, geographic visualisation,
+and regression analysis. Its findings describe district-level associations,
+not established causal effects.
 
-## 1. Problem Statement & Motivation
-
-Evaluating public health and socioeconomic progress across Indian districts presents four core analytical and policy challenges:
-
-1. **Multidimensional Measurement:** Individual survey indicators (literacy, antenatal care, immunization, sanitation, child nutrition) are heavily correlated, making single-metric rankings misleading for resource allocation.
-2. **Spatial Spillovers & Regional Clustering:** District development rarely occurs in isolation; policymakers need to distinguish contiguous regional lagging belts from isolated local pockets.
-3. **Correlation vs. Causation in Policy:** Observational health data suffers from severe confounding—districts with higher female literacy also tend to have better household infrastructure and stronger state governance. *Does female education causally reduce child stunting (`stunting_u5`) even after controlling for household living standards and state-level policies?*
-4. **Identifying "Positive Deviants":** Standard rankings penalize poorer districts, hiding high-leverage success stories—districts achieving remarkably low child malnutrition despite severe structural deprivation.
+**Status:** Core analysis implemented. Geographic matching, index sensitivity,
+and statistical robustness checks are being reviewed.
 
 ---
 
-## 2. Architecture & End-to-End Solution Pipeline
+## Problem Statement
 
-To address these questions rigorously without circularity or data leakage, the project is structured into a five-stage reproducible pipeline:
+A single indicator rarely captures how a district is doing. Two districts may
+have similar overall development scores but very different challenges: one
+may have low educational attainment, while another has relatively high literacy
+but limited access to maternal healthcare.
 
-### Stage 0 & 1: Data Engineering, Feature Separation & Spatial Harmonization (`00` & `01`)
-* **ID-Based Extraction:** Extracted **18 core indicators** by their exact leading numeric prefix (`1.` through `81.`) from the 104-indicator NFHS-5 survey table, preventing label collisions across identically worded male/female health metrics.
-* **Zero-Circularity Feature Design:** Partitioned indicators into **14 Human Development features** (for PCA) and **4 Household Living Standards indicators** (`electricity`, `improved_water`, `improved_sanitation`, `clean_cooking_fuel`) to build an independent **Living Standards Deprivation Index (0–100)** for causal modeling.
-* **Geospatial Entity Resolution:** Standardized state/district spelling variations and fuzzy-matched (`rapidfuzz`) all survey records against an India District GeoJSON (`EPSG:4326`).
-* **Multivariate Imputation (MICE):** Imputed small-sample suppressed cells (`<25 unweighted cases`) via `IterativeImputer` and validated post-imputation distribution stability.
+This project investigates four questions:
 
-### Stage 2: Composite District Development Index via PCA (`02`)
-* Validated factorability using **Bartlett’s Test of Sphericity** ($\chi^2 = 3,320.40, p < 0.0001$) and the **Kaiser-Meyer-Olkin (KMO)** measure ($\text{KMO} = 0.778$).
-* Retained **3 principal components** satisfying the **Kaiser Criterion ($\lambda > 1.0$)** explaining **67.44% of total variance**, weighted them by explained variance, and constructed a normalized **0–100 District Development Index**.
+1. How can several correlated health and education indicators be summarised?
+2. What development profiles emerge when districts are grouped?
+3. Is female literacy associated with lower child stunting after accounting
+   for observed district characteristics and state differences?
+4. Which districts have lower stunting than predicted by their household
+   living standards, and warrant closer investigation?
 
-### Stage 3: Spatial Econometrics & Development Tier Clustering (`03`)
-* Built a row-standardized Queen-contiguity spatial weights matrix ($W$) from district polygons and quantified geographic clustering via **Global Moran's I** (999 spatial permutations) and **Local Indicators of Spatial Association (LISA)** hot-spot/cold-spot regimes.
-* Benchmarked **K-Means** against **Hierarchical Ward Clustering** across $k \in \{3, 4, 5, 6\}$ using Silhouette, Calinski-Harabasz, and Davies-Bouldin indices to classify districts into **4 Development Tiers**.
-
-### Stage 4: Causal Inference & Positive Deviant Diagnostics (`04`)
-* **Progressive OLS with State Fixed Effects (`statsmodels`):** Estimated the impact of `female_literacy` on `stunting_u5` controlling for `ls_deprivation_index`, `anc_4visits`, `institutional_births`, and State Fixed Effects (`C(State)`) with state-clustered robust standard errors.
-* **Panel First-Difference Model (NFHS-4 $\rightarrow$ NFHS-5, $n = 262$ Matched Districts):** Leveraged longitudinal district changes between 2015–16 and 2019–21 to estimate how within-district gains in women's 10+ years of schooling ($\Delta\text{Schooling}_{10+}$) affected child stunting ($\Delta\text{Stunting}$).
-* **Propensity Score Matching (PSM):** Matched **196 high-literacy district pairs** ($\ge 75\%$ vs. $< 75\%$ female literacy) within a `0.05` living-standards propensity caliper to compute the non-parametric **Average Treatment Effect on the Treated (ATT)**.
-* **Positive Deviant Spotlight:** Extracted **Externally Studentized Residuals ($r_i < -2.0$)** and **Cook's Distance ($D_i < 4/n$)** from a structural deprivation baseline to identify and profile impoverished districts outperforming expected nutritional outcomes.
+The aim is to describe patterns and generate research questions—not to identify
+a proven policy intervention.
 
 ---
 
-## 3. Key Empirical Findings
+## Data and Coverage
 
-### A. Multidimensional Development Decomposition (PCA)
-* **Orthogonal Drivers:** `PC1` ($\lambda = 5.317, 37.87\%$ variance) captures female education and empowerment (`female_school_10yrs` loading `0.83`, `female_literacy` `0.81`), `PC2` ($\lambda = 2.847, 20.28\%$ variance) isolates maternal healthcare access (`institutional_births` `0.70`, `anc_first_trimester` `0.60`), and `PC3` ($\lambda = 1.304, 9.29\%$ variance) captures health insurance and child nutrition dynamics.
-* **District Rankings:** **Kerala** swept all top 10 positions nationally, led by **Kozhikode (`100.00`)**, **Kollam (`96.61`)**, **Pathanamthitta (`96.49`)**, **Wayanad (`94.23`)**, and **Thrissur (`94.02`)**. Conversely, the bottom 10 comprised 8 districts in **Bihar** (led by **Purnia `0.00`**, **Saharsa `3.34`**, and **Araria `5.08`**) and 2 in **Nagaland** (**Kiphire `0.58`** and **Tuensang `3.87`**), illustrating how high literacy alone cannot offset severe maternal healthcare deficits.
+| Item | Coverage in this analysis |
+|---|---|
+| Primary source | NFHS district fact-sheet estimates compiled into a CSV |
+| Survey waves | NFHS-4, 2015–16; NFHS-5, 2019–21 |
+| Unit of analysis | District |
+| NFHS-5 districts | 341 |
+| States and Union Territories | 21 |
+| Indicators in the source table | 104 |
+| Selected indicators | 18 |
+| Indicators used for PCA | 14 |
+| Household living-standards indicators | 4 |
+| Districts in the first-difference analysis | 262 |
+| Initial geographic matches | 307 of 341; match accuracy remains under review |
 
-### B. Causal Impact of Female Education on Child Stunting
-* **State Fixed-Effects OLS ($R^2 = 0.568$):** Controlling for household living-standards deprivation, antenatal care, institutional births, and State Fixed Effects with state-clustered standard errors, `female_literacy` remains highly significant ($\beta = -0.266, p < 0.001$). A **10 percentage-point gain in female literacy reduces child stunting by ~2.66 percentage points** within the same state and at equal levels of household infrastructure.
-* **Propensity Score Matching (`196` Matched Pairs):** Districts with $\ge 75\%$ female literacy achieved an **ATT of -2.59 percentage points** lower child stunting compared to matched peers with identical household deprivation (`17.0` vs. `17.1` deprivation index).
-* **Longitudinal Panel Nuance ($n = 262$ Districts):** Five-year within-district changes in 10+ years of female schooling ($\beta = -0.0137, p = 0.927$) were statistically insignificant over a single NFHS wave, demonstrating that child stunting reflects cumulative, multi-year health capital rather than immediate short-term schooling shifts.
+This is a subset of Indian districts. Results should not be presented as
+national rankings or estimates representative of all India.
 
-### C. "Positive Deviant" Districts ($n = 7$ Outperformers)
-* Seven districts achieved externally studentized residuals $r_i < -2.0$ with low Cook's distance ($D_i < 4/341$): **Reasi** (`r = -3.03`) and **Ramban** (`r = -2.16`) in Jammu & Kashmir; **Bishnupur** (`r = -2.96`), **Imphal West** (`r = -2.42`), **Imphal East** (`r = -2.14`), and **Ukhrul** (`r = -2.04`) in Manipur; and **Cachar** (`r = -2.17`) in Assam.
-* Despite slightly worse household living standards than comparable peers (`29.7` vs. `28.4` deprivation), Positive Deviants achieved **17.0 percentage points lower child stunting** (`21.2%` vs. `38.2%`), driven by a **+19.3 percentage-point advantage in 4+ antenatal care visits** (`69.2%` vs. `49.9%`) and **+9.6 percentage points higher female literacy** (`80.8%` vs. `71.2%`).
+Districts are identified using state–district combinations rather than
+district names alone.
 
----
+### Data sources
 
-## 4. Visual Gallery
+- **NFHS-4 and NFHS-5:** International Institute for Population Sciences
+  (IIPS) and the Ministry of Health and Family Welfare, Government of India.
+- **Compiled district table:** `NFHS-5-Districts_vgmtzl.csv`
+  — [add the exact download URL and access date].
+- **District boundaries:** `india_districts_nfhs5.geojson`
+  — [add the exact source and verified boundary year].
 
-#### 1. Composite District Development Index (0–100 Scale)
-![India PCA Development Index](outputs/figures/india_pca_index.png)
-
-#### 2. Spatial Clustering: 4 District Development Tiers
-![India Development Tiers](outputs/figures/india_development_tiers.png)
-
-#### 3. Multidimensional Capability Profile Across Tiers
-![Tier Radar Profile](outputs/figures/tier_radar_profile.png)
-
-#### 4. Dimensionality Reduction: PCA Biplot (PC1 vs. PC2)
-![PCA Biplot](outputs/figures/pca_biplot.png)
-
-#### 5. Residual Diagnostics: Positive Deviant Districts
-![Positive Deviants](outputs/figures/positive_deviants.png)
-
----
-
-## 5. Policy Conclusions & Methodological Limitations
-
-### Policy Recommendations
-1. **Pair Infrastructure with Female Secondary Schooling:** Household electricity, sanitation, and clean fuel alone do not eliminate malnutrition; pairing infrastructure investments with female literacy and secondary schooling retention yields compounding reductions in child stunting (`-2.66 pp` per `10 pp` literacy gain).
-2. **Scale Frontline Antenatal & Maternal Care:** Replicating the community health worker (ASHA/Anganwadi) outreach observed in positive deviant districts—specifically 4+ antenatal care visits (`+19.3 pp` advantage) and iron-folic acid supplementation—can substantially lower stunting even before structural household poverty is eradicated.
-3. **Target Multi-Dimensional Bottlenecks:** District interventions must address local bottlenecks—such as maternal delivery infrastructure in high-literacy northeastern districts (Nagaland) versus simultaneous education, sanitation, and nutrition deficits in eastern belts (Bihar).
-
-### Methodological Limitations & Future Roadmap
-
-## Methodological Limitations & Future Roadmap
-
-### 1. Current Methodological Limitations
-
-1. **Sub-National Sample Coverage (`341` Districts vs. All-India `707` Districts):**
-   * The ingested survey table (`NFHS-5-Districts_vgmtzl.csv`) covers **341 districts across 20 States/UTs** rather than all 707 districts nationwide (notably excluding large states such as Uttar Pradesh, Madhya Pradesh, Rajasthan, Tamil Nadu, and Odisha). Findings are therefore representative of these 20 surveyed States/UTs rather than a complete national census.
-2. **Ecological Fallacy & District-Level Aggregation:**
-   * All PCA indices, clusters, and econometric regressions are estimated on district-level aggregates. High district averages can mask sharp intra-district inequalities across rural vs. urban blocks, caste/tribal subgroups, and household wealth quintiles.
-3. **Proxy Constraints for Economic Output & Health Infrastructure:**
-   * Because NFHS-5 does not publish district-level GDP per capita or hospital bed density, structural living standards were proxied via a 4-indicator Household Living Standards Deprivation Index (`electricity`, `improved_water`, `improved_sanitation`, `clean_cooking_fuel`). Unmeasured local economic shocks (e.g., agricultural droughts, informal wage shifts) or supply-side hospital capacity could still act as omitted confounders.
-4. **Cultural & Dietary Confounders in Positive Deviant Analysis:**
-   * All **7 positive deviant districts** ($r_i < -2.0$) are located in **Manipur, Jammu & Kashmir, or Assam**. While our mechanism audit demonstrates substantial advantages in 4+ antenatal care visits (`+19.3 pp`) and female literacy (`+9.6 pp`), unmeasured regional dietary patterns (such as higher animal-source protein and fish consumption compared to predominantly vegetarian mainland states) also contribute to lower baseline stunting.
-5. **Survey Wave Attrition & Boundary Splits (`341` $\rightarrow$ `262` Panel Districts):**
-   * Newly carved districts created between NFHS-4 (2015–16) and NFHS-5 (2019–21) lacked baseline observations, reducing the longitudinal First-Difference panel from `341` to `262` matched districts. Additionally, NFHS-5 suppresses cells with `<25 unweighted cases`, requiring MICE imputation in small Union Territories and hilly districts.
-6. **PCA Indicator Noise (`health_insurance`):**
-   * `health_insurance` exhibited low individual sampling adequacy ($\text{KMO} = 0.381$) because state-sponsored insurance schemes (e.g., Arogyasri) vary independently of district socioeconomic development, slightly pulling the overall KMO to `0.778`.
+The analysis uses published district estimates, not household-level microdata.
+The CSV compilation and geographic boundaries should be cited separately
+from the original survey.
 
 ---
 
-### 2. Future Engineering & Analytical Roadmap
+## What I Did
 
-* **Full All-India NFHS-5 & NFHS-6 Panel Integration:**
-  * Ingest the remaining 366 district fact sheets from IIPS and integrate **NFHS-6** tables to build a complete **707-district, 3-wave longitudinal panel (`2015–16` $\rightarrow$ `2019–21` $\rightarrow$ `2023–24`)**, using official **Local Government Directory (LGD)** parent-child crosswalks to harmonize split district boundaries.
-* **Satellite, Environmental & Supply-Side Covariates:**
-  * Merge **VIIRS Nighttime Lights (NTL)** radiance (via Development Data Lab's SHRUG platform) as an independent economic proxy, **Rural Health Statistics (RHS)** / **HMIS** records for hospital bed density and direct district Infant Mortality Rates (IMR), and **PM2.5 air pollution / climate anomaly** rasters.
-* **Spatial Econometrics & Causal Machine Learning:**
-  * Upgrade from State Fixed-Effects OLS to **Spatial Lag (SLM)** and **Spatial Error (SEM)** models (`spreg`) to formally quantify cross-border district spillover effects, and implement **Double Machine Learning (`EconML`)** to estimate non-linear heterogeneous treatment effects across states.
-* **Quasi-Experimental Policy Evaluation (Aspirational Districts Programme):**
-  * Apply **Staggered Difference-in-Differences** and **Synthetic Control** methods to evaluate whether NITI Aayog's *Aspirational Districts Programme* (launched in 2018) accelerated convergence among Tier 4 districts relative to matched control districts.
-* **Interactive Web Application Deployment:**
-  * Package `nfhs5_clustered.csv`, `positive_deviant_districts.csv`, and `india_districts_clean.geojson` into a deployed **Streamlit** policy simulator allowing users to compare district radar profiles and simulate stunting reductions under custom literacy and maternal care targets.
+### 1. Audited and prepared the survey data
 
+- Checked the table structure, district coverage, missing values, and
+  small-sample suppression notes.
+- Extracted numeric indicator IDs to distinguish similarly worded indicators.
+- Reshaped the long-format survey table into district-level datasets.
+- Prepared observations from both survey waves for comparison.
+
+### 2. Created separate indicator groups
+
+I used 14 education, maternal-health, and child-health indicators for PCA.
+
+Four infrastructure indicators were kept separate:
+
+- Electricity
+- Improved drinking water
+- Improved sanitation
+- Clean cooking fuel
+
+Their average non-access rate forms a descriptive living-standards deprivation
+index. It is a proxy used in this analysis, not an official poverty or MPI measure.
+
+Keeping these indicator groups separate avoids direct feature overlap.
+It does not make them statistically independent or eliminate confounding.
+
+### 3. Handled missing values
+
+I used `IterativeImputer` to fill missing values in the selected NFHS-5
+indicators.
+
+This is **iterative single imputation**, not a full multiple-imputation analysis.
+The current models do not propagate imputation uncertainty.
+
+### 4. Summarised development patterns
+
+- Standardised the 14 PCA indicators.
+- Examined the correlation structure using Bartlett's test and KMO.
+- Retained three principal components using the eigenvalue-above-one rule.
+- Constructed an exploratory, variance-weighted development index.
+- Compared K-Means and Ward clustering for different numbers of groups.
+
+The index's component weighting and ranking stability require sensitivity checks.
+PCA captures variation in the selected indicators; it does not establish an
+objectively correct definition of development.
+
+### 5. Mapped district patterns
+
+I matched survey records to district polygons and generated interactive maps
+of the development index and cluster assignments.
+
+The initial run matched 307 of 341 records. Unmatched records and possible
+many-to-one matches need review before drawing firm spatial conclusions.
+
+The current neighbourhood quadrant map is descriptive. It should not be
+interpreted as a significance-tested LISA hotspot map.
+
+### 6. Examined education and child stunting
+
+The regression analysis includes:
+
+- A bivariate literacy–stunting model.
+- A model adding living-standards and maternal-care indicators.
+- A model adding state fixed effects, with state-clustered standard errors.
+- A first-difference model using changes between NFHS-4 and NFHS-5.
+- An exploratory nearest-neighbour matching comparison.
+- Residual diagnostics to identify districts for further investigation.
+
+---
+
+## Main Results
+
+These results refer to the documented notebook run. Index-related results
+may change following the planned sensitivity checks.
+
+| Analysis | Result | Interpretation |
+|---|---|---|
+| PCA | Three components explained 67.44% of variation | Several dimensions are needed to describe the selected indicators |
+| KMO | Overall KMO: 0.778; health insurance: 0.381 | The insurance indicator warrants particular review |
+| Clustering | Four-cluster K-Means silhouette: 0.1929 | Groups overlap substantially; they are descriptive profiles, not clearly separated categories |
+| State fixed-effects regression | Female literacy coefficient: −0.266; model R²: 0.568 | Higher literacy was associated with lower stunting, conditional on included controls |
+| First-difference regression | Secondary-schooling change coefficient: approximately −0.014 | The fitted model did not detect a clear association with changes in stunting |
+| Residual screening | Seven districts had externally studentized residuals below −2 | These are exploratory candidates for follow-up, not confirmed policy success stories |
+
+### Interpreting the literacy coefficient
+
+In the state fixed-effects model, a 10 percentage-point higher female literacy
+rate was associated with approximately **2.66 percentage points lower child
+stunting**, conditional on the included controls.
+
+This is not an estimated intervention effect. Unmeasured district differences
+could still explain part of the relationship.
+
+### Why the cross-sectional and longitudinal results differ
+
+The cross-sectional model uses female literacy. The first-difference model uses
+women with 10 or more years of schooling because the literacy indicator has no
+NFHS-4 values in this compiled file.
+
+These are different education measures, and the models use different sources
+of variation. Survey error and time-varying confounding may also affect the
+longitudinal estimates.
+
+The first-difference model additionally produced a positive coefficient for
+changes in antenatal visits. This remains an interpretation question—not
+evidence that antenatal care causes worse outcomes.
+
+### Exploratory matching and residual analysis
+
+The initial matching analysis compared districts above and below 75% female
+literacy using living-standards deprivation alone. It reused control districts
+and did not estimate uncertainty around the matched difference.
+
+Similarly, selecting districts because they have unusually low residuals does
+not establish why they performed differently. Any subsequent comparison of
+their health outcomes is partly driven by that selection.
+
+Both analyses are treated as exploratory.
+
+---
+
+## Conclusions
+
+The analysis suggests that district development cannot be reduced to a single
+indicator without losing important differences.
+
+Female literacy was negatively associated with child stunting in the
+cross-sectional models. However, the first-difference analysis did not establish
+a corresponding relationship between changes in secondary schooling and stunting.
+
+The practical contribution is a reproducible way to explore district profiles,
+compare statistical specifications, and identify questions for further study.
+It does not establish which intervention would reduce stunting, or by how much.
+
+---
+
+## Limitations
+
+- **Partial coverage:** The dataset does not include all Indian districts.
+- **District-level aggregation:** District associations cannot be interpreted
+  as individual or household effects.
+- **Survey uncertainty:** Estimates have different underlying sample sizes;
+  the current analysis does not model their design-based sampling variances.
+- **Single imputation:** Missing-data uncertainty is not propagated.
+- **Geographic uncertainty:** Boundary compatibility and fuzzy matches need
+  additional verification.
+- **Index choices:** Indicator selection, component weighting, and scaling
+  can affect rankings.
+- **Limited state clusters:** Inference based on 21 state clusters requires
+  caution and further small-sample checks.
+- **Observational design:** Fixed effects and matching do not remove all
+  confounding or establish causality.
+
+---
+
+## Future Work
+
+### Immediate validation priorities
+
+- [ ] Verify geographic matches, duplicate polygon assignments, and boundary years.
+- [ ] Confirm that matched districts are geographically comparable across waves.
+- [ ] Test index sensitivity to indicator selection and weighting choices.
+- [ ] Compare complete-case and imputed analyses.
+- [ ] Evaluate cluster stability rather than relying only on internal scores.
+- [ ] Strengthen small-cluster inference and report confidence intervals.
+- [ ] Review residual candidates under alternative baseline models.
+
+### Further extensions
+
+- [ ] Expand coverage using additional official district fact sheets.
+- [ ] Estimate global and local spatial autocorrelation on verified boundaries,
+      with permutation tests and appropriate multiple-testing treatment.
+- [ ] Incorporate independently sourced economic and health-service indicators.
+- [ ] Develop a more clearly identified policy-evaluation question if suitable
+      intervention, comparison, and timing data become available.
 
 ---
 
 ## Repository Structure
 
 ```text
-indian_socio_economic_&_public_health_casual_analysis/
+.
 ├── data/
-│   ├── raw/                     # NFHS-5-Districts_vgmtzl.csv & india_districts_nfhs5.geojson
-│   └── processed/               # Cleaned CSVs, PCA feature list & simplified GeoJSON
+│   ├── raw/
+│   └── processed/
 ├── notebooks/
 │   ├── 00_raw_data_exploration.ipynb
 │   ├── 01_etl_and_targeted_eda.ipynb
@@ -140,37 +268,93 @@ indian_socio_economic_&_public_health_casual_analysis/
 │   ├── 03_spatial_clustering_maps.ipynb
 │   └── 04_causal_inference_deviants.ipynb
 ├── outputs/
-│   └── tables/                  # image_development_tiers.png, india_pca_index.png, pca_biplot, postive_deviants.png,                    │                                   tier_radar_profile.png
-│   ├── maps/                    # Interactive HTML choropleths (PCA Index, Tiers, LISA Hotspots)
-│   └── tables/                  # positive_deviant_districts.csv
+│   ├── maps/
+│   └── tables/
 ├── src/
-│   └── utils.py                 # Indicator mappings & fuzzy geographic matching utilities
-├── visual_highlights.ipynb      
-├── LICENSE
-├── .gitignore
+│   └── utils.py
 ├── requirements.txt
+├── LICENSE
 └── README.md
 ```
 
----
-
-## How to Reproduce
-
-1. **Clone the repository and activate a virtual environment:**
-   ```bash
-   python -m venv .venv
-   # Windows PowerShell:
-   .\.venv\Scripts\Activate.ps1
-   ```
-2. **Install dependencies and register the Jupyter kernel:**
-   ```bash
-   pip install -r requirements.txt
-   python -m ipykernel install --user --name=nfhs5-venv --display-name="Python (nfhs5-venv)"
-   ```
-3. **Run the notebooks sequentially (`00` $\rightarrow$ `04`)** using the `Python (nfhs5-venv)` kernel. Interactive maps will export automatically to `outputs/maps/`.
+Notebook 04 retains its original filename; its findings are interpreted as
+exploratory observational analysis, not established causal estimates.
 
 ---
 
-## Data Sources & Citations
-* **National Family Health Survey (NFHS-5, 2019–21 & NFHS-4, 2015–16):** International Institute for Population Sciences (IIPS) and Ministry of Health and Family Welfare (MoHFW), Government of India.
-* **District Geospatial Boundaries:** NFHS-5 707-District Boundary GeoJSON (`EPS:4326`).
+## Reproduce the Analysis
+
+### 1. Clone the repository
+
+```bash
+git clone https://github.com/SakshiShrivastav12/india-socioeconomic-public-health-causal-analysis.git
+cd india-socioeconomic-public-health-causal-analysis
+python -m venv .venv
+```
+
+### 2. Activate the environment
+
+**Windows PowerShell:**
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+**macOS / Linux:**
+
+```bash
+source .venv/bin/activate
+```
+
+### 3. Install dependencies
+
+```bash
+python -m pip install -r requirements.txt
+python -m pip install jupyterlab
+```
+
+### 4. Prepare the input files
+
+Place the following files in `data/raw/`:
+
+- `NFHS-5-Districts_vgmtzl.csv`
+- `india_districts_nfhs5.geojson`
+
+Use the source links above and respect the original data providers' terms.
+
+### 5. Run the notebooks
+
+```bash
+jupyter lab
+```
+
+Run notebooks **00 → 04** in order, restarting each kernel and executing all
+cells from top to bottom.
+
+Processed datasets are written to `data/processed/`, interactive maps to
+`outputs/maps/`, and exported tables to `outputs/tables/`.
+
+Download generated HTML maps and open them in a browser to view them
+interactively.
+
+---
+
+## Tools
+
+Python · pandas · NumPy · SciPy · scikit-learn · statsmodels · GeoPandas ·
+Matplotlib · Seaborn · Plotly · RapidFuzz
+
+---
+
+## Author
+
+**Sakshi Shrivastav**
+
+Data analysis, statistical modelling, and applied quantitative research.
+
+[GitHub](https://github.com/SakshiShrivastav12)
+
+## License
+
+See [LICENSE](LICENSE) for repository licensing.
+Source datasets remain subject to their providers' terms.
