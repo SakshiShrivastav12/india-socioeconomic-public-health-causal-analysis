@@ -65,9 +65,9 @@ district names alone.
 - **NFHS-4 and NFHS-5:** International Institute for Population Sciences
   (IIPS) and the Ministry of Health and Family Welfare, Government of India.
 - **Compiled district table:** `NFHS-5-Districts_vgmtzl.csv`
-  — [add the exact download URL and access date].
+  — [Source for NFHS-5 compiled district table](https://github.com/pratapvardhan/NFHS-5/blob/master/NFHS-5-Districts.csv).
 - **District boundaries:** `india_districts_nfhs5.geojson`
-  — [add the exact source and verified boundary year].
+  — [Source for NFHS-5 district boundaries](https://github.com/SaiSiddhardhaKalla/NFHS/blob/main/Districts.geojson).
 
 The analysis uses published district estimates, not household-level microdata.
 The CSV compilation and geographic boundaries should be cited separately
